@@ -6,6 +6,7 @@ using IndaloAventurApi.Api.Security;
 using IndaloAventurApi.Application.Abstractions.LicenciasFederativas;
 using IndaloAventurApi.Application.Features.LicenciasFederativas.CreateSolicitudLicenciaFederativa;
 using IndaloAventurApi.Application.Features.LicenciasFederativas.GetAdminSolicitudesLicenciaFederativa;
+using IndaloAventurApi.Application.Features.LicenciasFederativas.GetFederativeLicenseReport;
 using IndaloAventurApi.Application.Features.LicenciasFederativas.GetMiSolicitudLicenciaFederativa;
 using IndaloAventurApi.Application.Features.LicenciasFederativas.GetMisSolicitudesLicenciaFederativa;
 using IndaloAventurApi.Application.Features.LicenciasFederativas.GetTarifasLicenciasFederativas;
@@ -128,6 +129,18 @@ public sealed class LicenciasFederativasController(IMediator mediator) : Control
     {
         var result = await mediator.Send(new GetAdminSolicitudesLicenciaFederativaQuery(userId, temporada, estado), cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Descarga el informe PDF de solicitudes con los filtros administrativos.</summary>
+    [HttpGet("admin/solicitudes/informe.pdf")]
+    [Authorize(Policy = AuthorizationPolicies.FederativeLicenseManagement)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DownloadReport([FromQuery] Guid? userId, [FromQuery] int? temporada,
+        [FromQuery] EstadoSolicitudLicenciaFederativa? estado, CancellationToken cancellationToken)
+    {
+        var pdf = await mediator.Send(new GetFederativeLicenseReportQuery(userId, temporada, estado), cancellationToken);
+        Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
+        return File(pdf, "application/pdf", "solicitudes-licencias-federativas.pdf");
     }
 
     /// <summary>

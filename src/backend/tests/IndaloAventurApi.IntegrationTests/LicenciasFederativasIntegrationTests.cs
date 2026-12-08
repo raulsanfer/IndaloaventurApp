@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using IndaloAventurApi.Domain.LicenciasFederativas;
 using IndaloAventurApi.Application.Abstractions.Identity;
+using IndaloAventurApi.Application.Abstractions.LicenciasFederativas;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using IndaloAventurApi.Infrastructure.Persistence.DbContext;
 using IndaloAventurApi.Infrastructure.Security;
 using Microsoft.AspNetCore.Identity;
@@ -15,6 +18,133 @@ public sealed class LicenciasFederativasIntegrationTests(CustomWebApplicationFac
     private readonly CustomWebApplicationFactory _factory = factory;
     private readonly HttpClient _httpClient = factory.CreateClient();
     private readonly IServiceProvider _services = factory.Services;
+
+    [Fact]
+    public async Task InformePdf_ErrorGeneracionNoDevuelvePdfNiDatosInternos()
+    {
+        await EnsureRolesAndAdminAsync();
+        using var failingFactory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IFederativeLicenseReportPdfGenerator>();
+            services.AddSingleton<IFederativeLicenseReportPdfGenerator, FailingReportGenerator>();
+        }));
+        using var client = failingFactory.CreateClient();
+        await _factory.AuthenticateAsAdminAsync(client);
+        var response = await client.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf");
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.NotEqual("application/pdf", response.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain("12345678Z", await response.Content.ReadAsStringAsync());
+    }
+
+    private sealed class FailingReportGenerator : IFederativeLicenseReportPdfGenerator
+    {
+        public byte[] Generate(IReadOnlyCollection<FederativeLicenseReportRow> rows, CancellationToken token)
+            => throw new Exception("datos personales 12345678Z");
+    }
+
+    [Fact]
+    public async Task InformePdf_ProtegidoYDescargablePorAdmin()
+    {
+        await EnsureRolesAndAdminAsync();
+        _httpClient.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf")).StatusCode);
+        await AuthenticateAsMemberAsync(isMember: true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf")).StatusCode);
+        await AuthenticateAsAdminAsync();
+        var response = await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf?temporada=2999");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(await response.Content.ReadAsByteArrayAsync());
+        Assert.Contains("Nohaysolicitudes", pdf.GetPage(1).Text);
+        foreach (var filter in new[] { "temporada=0", "estado=no-valido", "userId=no-valido" })
+        {
+            var list = await _httpClient.GetAsync($"/api/licencias-federativas/admin/solicitudes?{filter}");
+            var report = await _httpClient.GetAsync($"/api/licencias-federativas/admin/solicitudes/informe.pdf?{filter}");
+            Assert.Equal(HttpStatusCode.BadRequest, list.StatusCode);
+            Assert.Equal(list.StatusCode, report.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task InformePdf_ConservaSolicitudSinFichaYFiltraPorUsuario()
+    {
+        await EnsureRolesAndAdminAsync();
+        var email = $"informe-{Guid.NewGuid():N}@club.test";
+        var created = await CreateSolicitudAsMemberAsync(email, 2026, 1);
+        await AuthenticateAsAdminAsync();
+        var response = await _httpClient.GetAsync($"/api/licencias-federativas/admin/solicitudes/informe.pdf?userId={created.UserId:D}&temporada=2026&estado=Pendiente");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(await response.Content.ReadAsByteArrayAsync());
+        var content = string.Concat(pdf.GetPages().Select(page => page.Text));
+        Assert.Contains(email, content);
+        Assert.Contains("Nodisponible", content);
+        Assert.Contains("2026", content);
+        Assert.Contains("Completa", content);
+        Assert.Contains("Mayores", content);
+    }
+
+    [Fact]
+    public async Task InformePdf_UsaFichaYEmailDeCuentaYConservaSolicitudesDiarias()
+    {
+        await EnsureRolesAndAdminAsync();
+        var email = $"informe-completo-{Guid.NewGuid():N}@club.test";
+        await AuthenticateAsMemberAsync(email, true);
+        Guid userId;
+        using (var scope = _services.CreateScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+            userId = (await manager.FindByEmailAsync(email))!.Id;
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.FichasSocio.Add(IndaloAventurApi.Domain.FichasSocio.FichaSocio.Crear(userId, null, "Ángela", "Muñoz", "12345678Z",
+                new DateOnly(1990, 1, 1), "Calle Río", "04001", "Almería", "Almería", "600123456", "otra@club.test", null, true, false, false));
+            await db.SaveChangesAsync();
+        }
+        var rate = await CrearTarifaDiariaAsync();
+        foreach (var day in new[] { 1, 2 })
+        {
+            var response = await _httpClient.PostAsJsonAsync("/api/licencias-federativas/me/solicitudes", new
+            {
+                Temporada = 2026, TarifaLicenciaFederativaId = rate,
+                FechaInicio = new DateOnly(2026, 5, day), FechaFin = new DateOnly(2026, 5, day)
+            });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        await AuthenticateAsAdminAsync();
+        var filters = $"userId={userId:D}&temporada=2026&estado=Pendiente";
+        var list = await _httpClient.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/licencias-federativas/admin/solicitudes?{filters}");
+        Assert.Equal(2, list!.Length);
+        var responsePdf = await _httpClient.GetAsync($"/api/licencias-federativas/admin/solicitudes/informe.pdf?{filters}");
+        Assert.Equal(HttpStatusCode.OK, responsePdf.StatusCode);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(await responsePdf.Content.ReadAsByteArrayAsync());
+        var text = string.Concat(pdf.GetPages().Select(page => page.Text));
+        Assert.Equal(2, text.Split("12345678Z").Length - 1);
+        Assert.Contains("Ángela", text);
+        Assert.Contains("Muñoz", text);
+        Assert.Contains("CalleRío", text);
+        Assert.Contains(email, text);
+        Assert.DoesNotContain("otra@club.test", text);
+        Assert.Contains("600123456", text);
+        foreach (var filter in new[] { "", $"userId={userId:D}", "temporada=2026", "estado=Pendiente", filters, $"userId={Guid.NewGuid():D}" })
+        {
+            var listed = await _httpClient.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/licencias-federativas/admin/solicitudes?{filter}");
+            var report = await _httpClient.GetAsync($"/api/licencias-federativas/admin/solicitudes/informe.pdf?{filter}");
+            Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+            using var filteredPdf = UglyToad.PdfPig.PdfDocument.Open(await report.Content.ReadAsByteArrayAsync());
+            var reportText = string.Concat(filteredPdf.GetPages().Select(page => page.Text));
+            var position = 0;
+            foreach (var item in listed!)
+            {
+                var listedEmail = item.GetProperty("userEmail").GetString();
+                if (string.IsNullOrEmpty(listedEmail)) continue;
+                var match = reportText.IndexOf(listedEmail, position, StringComparison.Ordinal);
+                Assert.True(match >= 0, "El informe debe contener los correos del listado en el mismo orden.");
+                position = match + listedEmail.Length;
+            }
+            Assert.Equal(listed.Length, reportText.Split("DNI:").Length - 1);
+        }
+    }
 
     [Fact]
     public async Task Tipos_ConsultaAutenticadaOrdenadaYSinMantenimiento()
@@ -475,10 +605,24 @@ public sealed class LicenciasFederativasIntegrationTests(CustomWebApplicationFac
         var session = await login.Content.ReadFromJsonAsync<LoginPayload>();
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);
         Assert.Equal(HttpStatusCode.OK, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf?temporada=2999")).StatusCode);
         var update = await _httpClient.PutAsJsonAsync($"/api/licencias-federativas/admin/users/{Guid.NewGuid():D}/solicitudes/{Guid.NewGuid():D}/estado", new { Estado = "Confirmada" });
         Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/inventario-reservas/admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync($"/api/fichas-socio/{Guid.NewGuid():D}")).StatusCode);
+        using (var scope = _services.CreateScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+            var user = (await manager.FindByEmailAsync(email))!;
+            var identity = scope.ServiceProvider.GetRequiredService<IIdentityService>();
+            Assert.True((await identity.SetIsMemberAsync(user.Id, false, CancellationToken.None)).Succeeded);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf")).StatusCode);
+        login = await _httpClient.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = "Test1234A" });
+        session = await login.Content.ReadFromJsonAsync<LoginPayload>();
+        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes/informe.pdf")).StatusCode);
     }
 
     [Fact]

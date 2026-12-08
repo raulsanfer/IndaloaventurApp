@@ -32,6 +32,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddIndaloFrontendServices(this IServiceCollection services, string apiBaseUrl, string googleClientId)
     {
         services.AddScoped<ISessionService, SessionService>();
+        services.AddScoped<IFederativeLicenseReportDownload, FederativeLicenseReportDownload>();
         services.AddSingleton(new GoogleAuthOptions(googleClientId));
 
         services.AddHttpClient<IAuthService, AuthApiClient>(client =>

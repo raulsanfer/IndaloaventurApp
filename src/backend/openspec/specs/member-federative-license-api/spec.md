@@ -5,46 +5,70 @@ TBD - created by archiving change member-federative-license-api. Update Purpose 
 
 ## Requirements
 ### Requirement: El sistema MUST permitir al usuario autenticado crear su propia solicitud de licencia federativa
-El sistema MUST exponer un endpoint autenticado de autoservicio para registrar una `SolicitudLicenciaFederativa` asociada al usuario del token, sin aceptar un `UserId` informado por el cliente. La solicitud SHALL incluir al menos la `Temporada` y la `TarifaLicenciaFederativaId`, y el alta resultante SHALL quedar en estado inicial `Pendiente`. La representacion creada SHALL identificar la tarifa seleccionada incluyendo al menos `Licencia`, `Categoria`, `MediaTemporada`, `PrecioClub` y `PrecioIndependiente`.
+El sistema MUST registrar solicitudes del usuario del token sin aceptar `UserId` del cliente. El alta SHALL recibir `Temporada`, `TarifaLicenciaFederativaId`, `FechaInicio` y `FechaFin` anulables según tipo y devolver estado `Pendiente`, cobertura, `TipoLicenciaId`, `TipoLicenciaNombre`, `Licencia`, `Categoria`, `PrecioClub` y `PrecioIndependiente`. La multiplicidad SHALL permitir varias solicitudes `Día` y una sola no diaria por usuario y temporada.
 
 #### Scenario: Alta correcta de solicitud propia
-- **WHEN** un usuario autenticado con claim `IsMember = true` envia una solicitud valida con una tarifa existente de la misma temporada
-- **THEN** el sistema SHALL crear la solicitud ligada al `NameIdentifier` del token y devolver la representacion creada en estado `Pendiente`
+- **WHEN** un usuario autenticado con `IsMember = true` envía una tarifa existente de la misma temporada y una cobertura válida según el tipo
+- **THEN** el sistema SHALL crear la solicitud ligada al `NameIdentifier` del token y devolver `201 Created` con tipo, cobertura y estado `Pendiente`
 
 #### Scenario: Usuario no socio intenta solicitar licencia
-- **WHEN** un usuario autenticado con claim `IsMember = false` intenta crear una solicitud de licencia federativa
-- **THEN** el sistema SHALL rechazar la operacion con una respuesta de autorizacion y no persistira ninguna solicitud
+- **WHEN** un usuario autenticado con `IsMember = false` intenta crear una solicitud
+- **THEN** el sistema SHALL rechazarla con una respuesta de autorización sin persistirla
 
 #### Scenario: Solicitud duplicada para la misma temporada
-- **WHEN** un usuario autenticado intenta crear una segunda solicitud para una temporada en la que ya tiene una solicitud registrada
-- **THEN** el sistema SHALL rechazar la operacion con un conflicto funcional y un mensaje en espanol
+- **WHEN** un usuario con una solicitud no diaria intenta crear otra no diaria en esa temporada
+- **THEN** el sistema SHALL devolver `409 Conflict` con un mensaje en español
+
+#### Scenario: Segunda solicitud diaria de la misma temporada
+- **WHEN** un socio con una solicitud `Día` envía otra solicitud diaria válida para distintas fechas de la misma temporada
+- **THEN** el sistema SHALL devolver `201 Created` con un nuevo identificador y conservar ambas solicitudes
+
+#### Scenario: Solicitud diaria sin fechas
+- **WHEN** un socio envía una tarifa `Día` sin ambas fechas requeridas
+- **THEN** el sistema SHALL devolver `400 Bad Request` con ProblemDetails en español y SHALL no persistir una solicitud
+
+#### Scenario: Solicitud no diaria sin fechas
+- **WHEN** un socio envía una tarifa `Completa` o `Media` sin fechas y no tiene otra solicitud no diaria de esa temporada
+- **THEN** el sistema SHALL crear la solicitud con ambas fechas nulas
+
+#### Scenario: Tarifa inexistente o temporada incoherente
+- **WHEN** el socio informa una tarifa inexistente o una tarifa de temporada distinta
+- **THEN** el sistema SHALL rechazar el alta con el contrato funcional vigente y SHALL no persistir la solicitud
 
 ### Requirement: El sistema MUST permitir al usuario autenticado consultar MIS solicitudes de licencia federativa
-El sistema MUST exponer una consulta autenticada de "mis solicitudes" que recupere exclusivamente las solicitudes del usuario autenticado, ordenadas de la mas reciente a la mas antigua. Cada elemento devuelto SHALL incluir el identificador de solicitud, temporada, estado, fecha de creacion y la informacion funcional de la tarifa asociada necesaria para el cliente, incluyendo `Licencia`, `Categoria`, `Territorio`, `MediaTemporada`, `PrecioClub` y `PrecioIndependiente`.
+El sistema MUST devolver exclusivamente las solicitudes del usuario autenticado, ordenadas de más reciente a más antigua con desempate determinista. Cada elemento SHALL incluir identificador, temporada, estado, creación, cobertura, `TipoLicenciaId`, `TipoLicenciaNombre`, `Licencia`, `Categoria`, `Territorio`, `PrecioClub` y `PrecioIndependiente`, sustituyendo `MediaTemporada`.
 
 #### Scenario: Consulta del historial propio con resultados
-- **WHEN** un usuario autenticado consulta sus solicitudes y existen registros asociados a su identidad
-- **THEN** el sistema SHALL devolver solo sus solicitudes con temporada, estado y detalle de la tarifa asociada
+- **WHEN** un usuario autenticado consulta su historial y tiene solicitudes
+- **THEN** el sistema SHALL devolver solo sus solicitudes con temporada, estado, cobertura y detalle de tarifa y tipo
 
 #### Scenario: Consulta del historial propio sin resultados
-- **WHEN** un usuario autenticado consulta sus solicitudes y no existe ninguna solicitud asociada a su identidad
-- **THEN** el sistema SHALL devolver `200 OK` con una coleccion vacia
+- **WHEN** un usuario autenticado consulta su historial sin solicitudes
+- **THEN** el sistema SHALL devolver `200 OK` con una colección vacía
 
 #### Scenario: Aislamiento entre usuarios en la consulta
-- **WHEN** existen solicitudes de multiples usuarios en el sistema y un usuario autenticado consulta "mis solicitudes"
-- **THEN** el sistema SHALL excluir cualquier solicitud perteneciente a otra identidad
+- **WHEN** hay solicitudes de varios usuarios y un usuario consulta su historial
+- **THEN** el sistema SHALL excluir las de cualquier otra identidad
+
+#### Scenario: Varias solicitudes de la misma temporada
+- **WHEN** un usuario tiene varias solicitudes `Día` y una no diaria en la misma temporada
+- **THEN** el sistema SHALL devolverlas todas, sin agruparlas en una sola ni descartar registros por temporada
+
+#### Scenario: Solicitudes históricas sin cobertura
+- **WHEN** se consulta el historial después de migrar solicitudes antiguas
+- **THEN** el sistema SHALL devolver el tipo de cada tarifa migrada y ambas fechas de cobertura nulas
 
 ### Requirement: El sistema MUST permitir al usuario autenticado consultar el detalle completo de una solicitud propia
-El sistema MUST exponer una consulta autenticada por identificador para recuperar una solicitud concreta del usuario autenticado. La respuesta SHALL incluir todos los datos funcionales de la solicitud y de la tarifa asociada, incluyendo al menos temporada, estado, fecha de creacion, licencia, categoria, territorio, `MediaTemporada`, `PrecioClub` y `PrecioIndependiente`.
+El sistema MUST permitir consultar por identificador una solicitud del usuario autenticado. La respuesta SHALL incluir temporada, estado, creación, cobertura, `TipoLicenciaId`, `TipoLicenciaNombre`, licencia, categoría, territorio, `PrecioClub` y `PrecioIndependiente`, sustituyendo `MediaTemporada`.
 
 #### Scenario: Detalle de una solicitud propia existente
-- **WHEN** un usuario autenticado solicita el detalle de una solicitud que le pertenece
-- **THEN** el sistema SHALL devolver la informacion completa de esa solicitud y su tarifa asociada
+- **WHEN** un usuario solicita el detalle de una solicitud que le pertenece
+- **THEN** el sistema SHALL devolver todos sus datos y los de la tarifa, incluidos tipo y fechas de cobertura
 
 #### Scenario: Solicitud de detalle sobre una solicitud ajena
-- **WHEN** un usuario autenticado solicita el detalle de una solicitud existente que pertenece a otro usuario
-- **THEN** el sistema SHALL responder como recurso no encontrado o inaccesible sin exponer datos del otro usuario
+- **WHEN** un usuario solicita una solicitud de otro usuario
+- **THEN** el sistema SHALL responder como recurso no encontrado o inaccesible sin exponer datos ajenos
 
 #### Scenario: Solicitud de detalle inexistente
-- **WHEN** un usuario autenticado solicita una solicitud que no existe
+- **WHEN** un usuario solicita una solicitud inexistente
 - **THEN** el sistema SHALL devolver `404 Not Found`

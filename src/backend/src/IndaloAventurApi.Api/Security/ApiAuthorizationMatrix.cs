@@ -69,6 +69,7 @@ public static class ApiAuthorizationMatrix
         new("GET", "/api/licencias-federativas/me/solicitudes", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Listado autoservicio del usuario autenticado."),
         new("GET", "/api/licencias-federativas/me/solicitudes/{solicitudId:guid}", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Detalle autoservicio resuelto por identidad del token."),
         new("GET", "/api/licencias-federativas/admin/solicitudes", ApiAccessClassification.FederativeLicenseManagement, "Policy: FederativeLicenseManagement", "Consulta administrativa global."),
+        new("GET", "/api/licencias-federativas/admin/solicitudes/informe.pdf", ApiAccessClassification.FederativeLicenseManagement, "Policy: FederativeLicenseManagement", "Descarga de informe de solicitudes."),
         new("PUT", "/api/licencias-federativas/admin/users/{userId:guid}/solicitudes/{solicitudId:guid}/estado", ApiAccessClassification.FederativeLicenseManagement, "Policy: FederativeLicenseManagement", "Cambio administrativo de estado."),
 
         new("GET", "/api/signals", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Busqueda para cualquier autenticado."),

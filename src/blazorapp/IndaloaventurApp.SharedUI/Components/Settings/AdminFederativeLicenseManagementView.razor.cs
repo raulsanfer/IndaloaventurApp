@@ -19,6 +19,12 @@ public partial class AdminFederativeLicenseManagementView
     private ISessionService SessionService { get; set; } = default!;
 
     [Inject]
+    private IFederativeLicenseReportDownload ReportDownload { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
     private IStringLocalizer<SharedTexts> L { get; set; } = default!;
 
     [Parameter]
@@ -36,6 +42,9 @@ public partial class AdminFederativeLicenseManagementView
 
     protected bool IsLoading { get; private set; } = true;
 
+    protected bool IsDownloading { get; private set; }
+    protected bool CanDownload => !IsLoading && !IsDownloading && !UpdatingRequestId.HasValue && _appliedQuery is not null;
+
     protected Guid? UpdatingRequestId { get; private set; }
 
     protected string? ErrorMessageKey { get; private set; }
@@ -44,6 +53,7 @@ public partial class AdminFederativeLicenseManagementView
 
     private readonly Dictionary<Guid, string> _draftStatuses = [];
     private AdminFederativeLicenseQuery _currentQuery = new();
+    private AdminFederativeLicenseQuery? _appliedQuery;
 
     protected override async Task OnInitializedAsync()
     {
@@ -75,6 +85,7 @@ public partial class AdminFederativeLicenseManagementView
 
     protected async Task HandleFiltersSubmitAsync()
     {
+        if (IsDownloading) return;
         var query = BuildCurrentQuery();
         if (query is null)
         {
@@ -86,6 +97,7 @@ public partial class AdminFederativeLicenseManagementView
 
     protected async Task ClearFiltersAsync()
     {
+        if (IsDownloading) return;
         UserIdFilterText = string.Empty;
         SeasonFilterText = string.Empty;
         StatusFilter = string.Empty;
@@ -108,7 +120,7 @@ public partial class AdminFederativeLicenseManagementView
 
     protected bool CanSaveStatus(AdminFederativeLicenseRequest request)
     {
-        if (UpdatingRequestId.HasValue || !_draftStatuses.TryGetValue(request.Id, out var draftStatus))
+        if (IsDownloading || UpdatingRequestId.HasValue || !_draftStatuses.TryGetValue(request.Id, out var draftStatus))
         {
             return false;
         }
@@ -116,6 +128,46 @@ public partial class AdminFederativeLicenseManagementView
         return !string.IsNullOrWhiteSpace(draftStatus) &&
             SupportedStatuses.Contains(draftStatus, StringComparer.OrdinalIgnoreCase) &&
             !string.Equals(draftStatus, request.Estado, StringComparison.OrdinalIgnoreCase);
+    }
+
+    protected async Task DownloadReportAsync()
+    {
+        if (!CanDownload || _appliedQuery is null) return;
+        if (SessionService.CurrentSession is null)
+        {
+            await SessionService.SignOutAsync();
+            NavigationManager.NavigateTo("/", true);
+            return;
+        }
+        if (!SessionService.CurrentSession.CanAdministerFederativeLicenses())
+        {
+            ErrorMessageKey = "settings_federative_licenses_report_forbidden";
+            return;
+        }
+        var query = _appliedQuery;
+        ErrorMessageKey = null;
+        StatusMessageKey = null;
+        IsDownloading = true;
+        try
+        {
+            var result = await AdminFederativeLicenseService.GetReportAsync(query);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                if (result.Error?.Code is "auth.session_invalid" or "auth.missing_session")
+                {
+                    await SessionService.SignOutAsync();
+                    NavigationManager.NavigateTo("/", true);
+                    return;
+                }
+                ErrorMessageKey = result.Error?.Code == "licenses.admin_forbidden"
+                    ? "settings_federative_licenses_report_forbidden" : "settings_federative_licenses_report_error";
+                return;
+            }
+            await ReportDownload.DownloadAsync(result.Value);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { ErrorMessageKey = "settings_federative_licenses_report_error"; }
+        finally { IsDownloading = false; }
     }
 
     protected async Task SaveStatusAsync(AdminFederativeLicenseRequest request)
@@ -208,6 +260,7 @@ public partial class AdminFederativeLicenseManagementView
         }
 
         IsLoading = true;
+        _appliedQuery = null;
         _currentQuery = query;
 
         var result = await AdminFederativeLicenseService.GetFederativeLicensesAsync(query);
@@ -223,6 +276,7 @@ public partial class AdminFederativeLicenseManagementView
         }
 
         Requests = result.Value ?? Array.Empty<AdminFederativeLicenseRequest>();
+        _appliedQuery = query;
         _draftStatuses.Clear();
         foreach (var request in Requests)
         {

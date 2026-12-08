@@ -474,6 +474,11 @@
   <data name="settings_admin_member_file_license_permission_summary" xml:space="preserve"><value>Permite gestionar solicitudes y recibir avisos de licencias federativas.</value></data>
   <data name="settings_users_license_manager_label" xml:space="preserve"><value>Gestor/a de licencias federativas</value></data>
   <data name="settings_users_license_manager_save_error" xml:space="preserve"><value>No se pudo guardar el permiso de licencias.</value></data>
+  <data name="settings_federative_licenses_report_download" xml:space="preserve"><value>Descargar informe PDF</value></data>
+  <data name="settings_federative_licenses_report_loading" xml:space="preserve"><value>Preparando el informe...</value></data>
+  <data name="settings_federative_licenses_report_applied_filters" xml:space="preserve"><value>El informe utiliza los filtros aplicados al listado.</value></data>
+  <data name="settings_federative_licenses_report_forbidden" xml:space="preserve"><value>No tienes permisos para descargar el informe.</value></data>
+  <data name="settings_federative_licenses_report_error" xml:space="preserve"><value>No se ha podido descargar el informe. Inténtalo de nuevo.</value></data>
   <data name="settings_users_inventory_manager_label" xml:space="preserve"><value>Gestor/a de inventario</value></data>
   <data name="settings_users_inventory_manager_save" xml:space="preserve"><value>Guardar permiso</value></data>
   <data name="settings_users_inventory_manager_save_success" xml:space="preserve"><value>El permiso se ha actualizado. La persona debe iniciar sesión de nuevo para recibir sus permisos actuales.</value></data>

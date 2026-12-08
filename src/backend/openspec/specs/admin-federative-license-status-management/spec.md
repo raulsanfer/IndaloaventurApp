@@ -5,38 +5,50 @@ TBD - created by archiving change admin-federative-license-status-management. Up
 
 ## Requirements
 ### Requirement: El sistema MUST permitir que un usuario con rol Admin consulte y filtre todas las solicitudes de licencia federativa
-El sistema MUST exponer una consulta autenticada restringida a rol `Admin` para recuperar todas las `SolicitudLicenciaFederativa` creadas en el sistema. La consulta SHALL admitir filtros opcionales al menos por `UserId`, `Temporada` y `Estado`, y cada resultado SHALL incluir la informacion funcional necesaria para administracion, incluyendo propietario, temporada, estado, fecha de creacion y datos de la tarifa asociada con al menos `Licencia`, `Categoria`, `Territorio`, `MediaTemporada`, `PrecioClub` y `PrecioIndependiente`.
+El sistema MUST permitir a `Admin` o a un usuario con `FederativeLicenseManager` e `IsMember = true` la consulta global de solicitudes con filtros opcionales por `UserId`, `Temporada` y `Estado`. Cada resultado SHALL incluir propietario, temporada, estado, creación, `FechaInicio`, `FechaFin`, `TipoLicenciaId`, `TipoLicenciaNombre`, `Licencia`, `Categoria`, `Territorio`, `PrecioClub` y `PrecioIndependiente`, sustituyendo `MediaTemporada`.
 
 #### Scenario: Admin consulta todas las solicitudes sin filtros
-- **WHEN** un usuario autenticado con rol `Admin` solicita el listado administrativo sin informar filtros
-- **THEN** el sistema SHALL devolver la coleccion completa de solicitudes registradas
+- **WHEN** un usuario autenticado con rol `Admin` consulta el listado sin filtros
+- **THEN** el sistema SHALL devolver todas las solicitudes con tipo y cobertura
 
 #### Scenario: Admin filtra por estado
-- **WHEN** un usuario autenticado con rol `Admin` solicita el listado administrativo filtrando por un `Estado` valido
-- **THEN** el sistema SHALL devolver solo las solicitudes que coinciden con ese estado
+- **WHEN** un administrador consulta indicando un estado válido
+- **THEN** el sistema SHALL devolver solo solicitudes de ese estado
 
 #### Scenario: Admin filtra por usuario y temporada
-- **WHEN** un usuario autenticado con rol `Admin` solicita el listado administrativo informando `UserId` y `Temporada`
-- **THEN** el sistema SHALL devolver solo las solicitudes pertenecientes a ese usuario y a esa temporada
+- **WHEN** un administrador consulta indicando usuario y temporada
+- **THEN** el sistema SHALL devolver todas las solicitudes coincidentes, incluidas varias solicitudes `Día` del mismo usuario
 
-#### Scenario: Usuario sin rol Admin intenta consultar el listado global
-- **WHEN** un usuario autenticado sin rol `Admin` intenta acceder a la consulta administrativa de solicitudes
-- **THEN** el sistema SHALL rechazar la operacion con respuesta `403 Forbidden`
+#### Scenario: Usuario sin autorización intenta consultar el listado global
+- **WHEN** un usuario autenticado que no es `Admin` ni gestor de licencias socio accede al listado global
+- **THEN** el sistema SHALL devolver `403 Forbidden`
+
+#### Scenario: Listado administrativo con solicitudes antiguas
+- **WHEN** un administrador consulta solicitudes anteriores a la migración
+- **THEN** el sistema SHALL mostrar su tipo migrado con ambas fechas de cobertura nulas
+
+#### Scenario: Gestor socio consulta solicitudes
+- **WHEN** un socio con `FederativeLicenseManager` consulta el listado con filtros válidos
+- **THEN** el sistema SHALL devolver las solicitudes correspondientes con el mismo contrato aplicable a `Admin`
 
 ### Requirement: El sistema MUST permitir que un usuario con rol Admin actualice el estado de una solicitud de licencia federativa
-El sistema MUST exponer un endpoint autenticado restringido a rol `Admin` para actualizar el campo `Estado` de una `SolicitudLicenciaFederativa` existente. El contrato de actualizacion SHALL admitir unicamente valores soportados por el dominio y SHALL no permitir cambios sobre `UserId`, `Temporada` ni `TarifaLicenciaFederativaId`.
+El sistema MUST permitir a `Admin` o a un usuario con `FederativeLicenseManager` e `IsMember = true` el cambio de estado de una solicitud existente. El contrato SHALL admitir únicamente estados soportados y SHALL no permitir modificar usuario, temporada, tarifa, tipo ni cobertura. La respuesta SHALL incluir el tipo y las fechas conservadas junto con el nuevo estado.
 
 #### Scenario: Admin actualiza correctamente el estado de una solicitud
-- **WHEN** un usuario autenticado con rol `Admin` envia una actualizacion valida sobre una solicitud existente de un usuario concreto
-- **THEN** el sistema SHALL persistir el nuevo `Estado` y devolver la representacion actualizada de la solicitud
+- **WHEN** un administrador envía un estado válido para una solicitud existente del usuario indicado
+- **THEN** el sistema SHALL persistir el nuevo estado y devolver la solicitud con tipo y cobertura
 
-#### Scenario: Usuario sin rol Admin intenta actualizar el estado
-- **WHEN** un usuario autenticado sin rol `Admin` intenta actualizar el estado de una solicitud de licencia federativa
-- **THEN** el sistema SHALL rechazar la operacion con respuesta `403 Forbidden`
+#### Scenario: Usuario sin autorización intenta actualizar el estado
+- **WHEN** un usuario autenticado que no es `Admin` ni gestor de licencias socio intenta cambiar el estado
+- **THEN** el sistema SHALL devolver `403 Forbidden`
 
 #### Scenario: Estado invalido en la solicitud de actualizacion
-- **WHEN** un usuario con rol `Admin` envia un valor de estado no soportado por el dominio
-- **THEN** el sistema SHALL rechazar la operacion con un error de validacion en espanol
+- **WHEN** un administrador envía un estado no soportado
+- **THEN** el sistema SHALL rechazarlo con un error de validación en español
+
+#### Scenario: Gestor socio actualiza el estado
+- **WHEN** un socio con `FederativeLicenseManager` envía una actualización válida
+- **THEN** el sistema SHALL persistir el nuevo estado con el mismo contrato aplicable a `Admin`
 
 ### Requirement: El sistema MUST validar la coherencia entre el usuario indicado y la solicitud actualizada
 El sistema MUST comprobar que la solicitud a editar pertenece realmente al `UserId` indicado en la ruta administrativa. Si la solicitud no existe o no corresponde a ese usuario, el sistema SHALL impedir la actualizacion sin exponer informacion inconsistente.
@@ -50,8 +62,12 @@ El sistema MUST comprobar que la solicitud a editar pertenece realmente al `User
 - **THEN** el sistema SHALL responder como recurso no encontrado o incoherente y SHALL no modificar la solicitud
 
 ### Requirement: El sistema MUST conservar el resto de datos funcionales de la solicitud durante la actualizacion administrativa
-El sistema MUST limitar la operacion administrativa al cambio de `Estado`, preservando temporada, tarifa asociada, fecha de creacion y usuario propietario de la solicitud.
+El sistema MUST limitar el cambio administrativo al estado, conservando `Temporada`, `TarifaLicenciaFederativaId`, `FechaCreacionUtc`, `UserId`, `FechaInicio`, `FechaFin` y el tipo derivado de la tarifa.
 
 #### Scenario: Cambio administrativo de estado no altera otros datos
-- **WHEN** un usuario con rol `Admin` actualiza el estado de una solicitud existente
-- **THEN** el sistema SHALL mantener sin cambios `Temporada`, `TarifaLicenciaFederativaId`, `FechaCreacionUtc` y `UserId`
+- **WHEN** un administrador cambia el estado de una solicitud existente
+- **THEN** el sistema SHALL conservar temporada, tarifa, creación, usuario, cobertura y tipo
+
+#### Scenario: Cambio de estado de una solicitud diaria entre varias
+- **WHEN** un administrador cambia el estado de una solicitud `Día` de un usuario que tiene otras en la misma temporada
+- **THEN** el sistema SHALL modificar exclusivamente el estado de la solicitud identificada y conservar intactas las demás

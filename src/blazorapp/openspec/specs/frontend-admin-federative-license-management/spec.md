@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change alinear-acceso-licencias-federativas. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: El administrador MUST poder acceder al modo administrativo de licencias federativas
 El sistema MUST permitir que un usuario autenticado con rol `Admin` acceda a una funcionalidad de gestión de solicitudes de licencias federativas independientemente del valor de `IsMember`.
 
@@ -15,25 +17,28 @@ El sistema MUST permitir que un usuario autenticado con rol `Admin` acceda a una
 - **THEN** el sistema MUST permitir el acceso operativo a la gestión
 
 ### Requirement: El administrador MUST poder consultar solicitudes de cualquier usuario
-El sistema MUST permitir que un usuario con rol `Admin` consulte las solicitudes de licencias federativas de cualquier usuario, incluidas las suyas.
+El sistema MUST permitir que un usuario con rol `Admin` consulte solicitudes de cualquier usuario, incluidas las suyas, mostrando temporada, nombre de tipo y cobertura informada, con identidad por solicitud.
 
 #### Scenario: Consulta de solicitudes de un tercero
-- **WHEN** un usuario con rol `Admin` selecciona o abre el contexto de otro usuario
-- **THEN** el sistema MUST cargar y mostrar las solicitudes asociadas a ese usuario objetivo
+- **WHEN** un Admin abre el contexto de otro usuario con varias solicitudes de una temporada
+- **THEN** el sistema MUST mostrar todas las solicitudes con sus identificadores, tipo y cobertura sin colapsarlas por temporada
 
 #### Scenario: Consulta de solicitudes propias desde el modo administrativo
-- **WHEN** un usuario con rol `Admin` abre el contexto de su propio usuario
-- **THEN** el sistema MUST cargar y mostrar sus propias solicitudes dentro del mismo flujo administrativo
+- **WHEN** un Admin abre su propio contexto
+- **THEN** el sistema MUST mostrar sus solicitudes con tipo y cobertura dentro del flujo administrativo
+
+#### Scenario: Cobertura nula de registros migrados
+- **WHEN** una solicitud administrativa tiene fechas nulas
+- **THEN** el sistema MUST conservarla visible sin inventar fechas
 
 ### Requirement: El administrador MUST poder editar solicitudes de cualquier usuario
-El sistema MUST permitir que un usuario con rol `Admin` edite solicitudes de licencias federativas de cualquier usuario dentro de los campos autorizados por el backend, incluidas las suyas.
+El sistema MUST permitir que Admin actualice únicamente el estado autorizado de solicitudes propias o ajenas por usuario e identificador de solicitud, conservando tipo, tarifa, propietario, creación y cobertura.
 
 #### Scenario: Edición de una solicitud de un tercero
-- **WHEN** un usuario con rol `Admin` modifica una solicitud perteneciente a otro usuario y confirma los cambios
-- **THEN** el sistema MUST enviar la actualización sobre la solicitud del usuario objetivo
-- **THEN** el sistema MUST reflejar el resultado actualizado en la vista administrativa
+- **WHEN** un Admin cambia el estado de una solicitud de otro usuario entre varias de la misma temporada
+- **THEN** el sistema MUST enviar únicamente el estado a `PUT /api/licencias-federativas/admin/users/{userId}/solicitudes/{solicitudId}/estado` y reflejar la respuesta en la solicitud concreta
+- **AND** MUST conservar tipo, tarifa, propietario, creación y cobertura, sin alterar otras solicitudes ni ofrecer edición de estos datos
 
 #### Scenario: Edición de una solicitud propia desde el modo administrativo
-- **WHEN** un usuario con rol `Admin` modifica una solicitud perteneciente a su propio usuario y confirma los cambios
-- **THEN** el sistema MUST persistir la actualización y mostrar el estado actualizado dentro del flujo administrativo
-
+- **WHEN** un Admin modifica el estado de una solicitud propia
+- **THEN** el sistema MUST actualizar solo su estado y mostrar tipo y cobertura conservados en la respuesta

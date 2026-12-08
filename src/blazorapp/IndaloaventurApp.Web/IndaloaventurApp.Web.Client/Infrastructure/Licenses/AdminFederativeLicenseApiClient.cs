@@ -13,6 +13,32 @@ public sealed class AdminFederativeLicenseApiClient(HttpClient httpClient, ISess
 {
     private const string AdminRequestsEndpoint = "/api/licencias-federativas/admin/solicitudes";
 
+    /// <inheritdoc />
+    public async Task<ServiceResult<byte[]>> GetReportAsync(AdminFederativeLicenseQuery query, CancellationToken cancellationToken = default)
+    {
+        var sessionError = ValidateAdminSession();
+        if (sessionError is not null) return ServiceResult<byte[]>.Failure(sessionError);
+        try
+        {
+            var endpoint = BuildRequestsEndpoint(query).Replace(AdminRequestsEndpoint, AdminRequestsEndpoint + "/informe.pdf", StringComparison.Ordinal);
+            using var request = CreateAuthorizedRequest(HttpMethod.Get, endpoint);
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                return ServiceResult<byte[]>.Failure(new ServiceError("auth.session_invalid", "Sesión inválida."));
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                return ServiceResult<byte[]>.Failure(new ServiceError("licenses.admin_forbidden", "Acceso denegado."));
+            if (!response.IsSuccessStatusCode || !string.Equals(response.Content.Headers.ContentType?.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                return ServiceResult<byte[]>.Failure(new ServiceError("licenses.report_failed", "No se pudo obtener el informe."));
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            return bytes.Length == 0
+                ? ServiceResult<byte[]>.Failure(new ServiceError("licenses.report_failed", "El informe está vacío."))
+                : ServiceResult<byte[]>.Success(bytes);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { return ServiceResult<byte[]>.Failure(new ServiceError("licenses.report_failed", "Tiempo de espera agotado.")); }
+        catch (HttpRequestException) { return ServiceResult<byte[]>.Failure(new ServiceError("licenses.report_failed", "No se pudo conectar con el servidor.")); }
+    }
+
     public async Task<ServiceResult<IReadOnlyList<AdminFederativeLicenseRequest>>> GetFederativeLicensesAsync(
         AdminFederativeLicenseQuery query,
         CancellationToken cancellationToken = default)

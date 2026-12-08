@@ -13,6 +13,8 @@ Permite al socio consultar y solicitar licencias federativas, y al administrador
 
 ## Servicios y contratos
 
+La gestión de licencias permite descargar un informe PDF con la última consulta de solicitudes cargada correctamente. Los cambios de filtros se aplican al informe al actualizar el listado. La descarga se solicita a la API con la sesión vigente y queda disponible para administradores y socios gestores de licencias.
+
 - `IFederativeLicenseService`
 - `IAdminFederativeLicenseService`
 - `FederativeLicenseApiClient`

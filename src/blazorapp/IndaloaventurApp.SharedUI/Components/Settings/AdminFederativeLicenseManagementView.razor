@@ -56,6 +56,7 @@
                         <input id="federative-license-user-filter"
                                class="input input-bordered"
                                type="text"
+                               disabled="@IsDownloading"
                                value="@UserIdFilterText"
                                placeholder="@L["settings_federative_licenses_filter_user_placeholder"]"
                                @oninput="HandleUserIdFilterChanged" />
@@ -68,6 +69,7 @@
                         <input id="federative-license-season-filter"
                                class="input input-bordered"
                                type="number"
+                               disabled="@IsDownloading"
                                inputmode="numeric"
                                value="@SeasonFilterText"
                                placeholder="@L["settings_federative_licenses_filter_season_placeholder"]"
@@ -80,6 +82,7 @@
                         </span>
                         <select id="federative-license-status-filter"
                                 class="select select-bordered"
+                                disabled="@IsDownloading"
                                 value="@StatusFilter"
                                 @onchange="HandleStatusFilterChanged">
                             <option value="">@L["settings_federative_licenses_filter_status_all"]</option>
@@ -92,13 +95,21 @@
                 </div>
 
                 <div class="settings-federative-licenses__actions">
-                    <button type="submit" class="btn btn-primary settings-federative-licenses__primary-button" disabled="@IsLoading">
+                    <button type="submit" class="btn btn-primary settings-federative-licenses__primary-button" disabled="@(IsLoading || IsDownloading)">
                         @L["settings_federative_licenses_apply_filters"]
                     </button>
-                    <button type="button" class="btn btn-ghost" disabled="@IsLoading" @onclick="ClearFiltersAsync">
+                    <button type="button" class="btn btn-ghost" disabled="@(IsLoading || IsDownloading)" @onclick="ClearFiltersAsync">
                         @L["settings_federative_licenses_clear_filters"]
                     </button>
+                    <button id="federative-license-report" type="button" class="btn btn-outline" disabled="@(!CanDownload)" @onclick="DownloadReportAsync">
+                        @L[IsDownloading ? "settings_federative_licenses_report_loading" : "settings_federative_licenses_report_download"]
+                    </button>
                 </div>
+                <p>@L["settings_federative_licenses_report_applied_filters"]</p>
+                @if (IsDownloading)
+                {
+                    <p role="status">@L["settings_federative_licenses_report_loading"]</p>
+                }
             </form>
         </div>
     </fieldset>
@@ -165,7 +176,7 @@
                                     </span>
                                     <select class="select select-bordered select-sm"
                                             value="@GetDraftStatus(request)"
-                                            disabled="@(UpdatingRequestId == request.Id)"
+                                            disabled="@(IsDownloading || UpdatingRequestId == request.Id)"
                                             @onchange="args => HandleDraftStatusChanged(request.Id, args)">
                                         @foreach (var status in AllowedStatuses)
                                         {

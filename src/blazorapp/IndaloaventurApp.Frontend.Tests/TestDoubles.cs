@@ -196,8 +196,25 @@ internal sealed class RecordingFederativeLicenseService : IFederativeLicenseServ
     }
 }
 
+internal sealed class RecordingLicenseReportDownload : IFederativeLicenseReportDownload
+{
+    public byte[]? Content { get; private set; }
+    public Task DownloadAsync(byte[] content, CancellationToken cancellationToken = default)
+    {
+        Content = content;
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class RecordingAdminFederativeLicenseService : IAdminFederativeLicenseService
 {
+    public Func<AdminFederativeLicenseQuery, CancellationToken, Task<ServiceResult<byte[]>>>? GetReportHandler { get; init; }
+    public AdminFederativeLicenseQuery? LastReportQuery { get; private set; }
+    public Task<ServiceResult<byte[]>> GetReportAsync(AdminFederativeLicenseQuery query, CancellationToken cancellationToken = default)
+    {
+        LastReportQuery = query;
+        return GetReportHandler?.Invoke(query, cancellationToken) ?? Task.FromResult(ServiceResult<byte[]>.Success([1, 2, 3]));
+    }
     public Func<AdminFederativeLicenseQuery, CancellationToken, Task<ServiceResult<IReadOnlyList<AdminFederativeLicenseRequest>>>>? GetFederativeLicensesHandler { get; init; }
 
     public Func<UpdateAdminFederativeLicenseStatusRequest, CancellationToken, Task<ServiceResult<AdminFederativeLicenseRequest>>>? UpdateFederativeLicenseStatusHandler { get; init; }

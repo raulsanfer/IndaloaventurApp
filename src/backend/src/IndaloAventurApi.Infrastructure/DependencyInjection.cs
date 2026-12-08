@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IFederativeLicenseNotificationRecipients, FederativeLicenseNotificationRecipients>();
+        services.AddScoped<IFederativeLicenseReportPdfGenerator, FederativeLicenseReportPdfGenerator>();
         services.AddScoped<IReservaMaterialNotificationService, ReservaMaterialNotificationService>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ISocialTokenValidator, GoogleSocialTokenValidator>();

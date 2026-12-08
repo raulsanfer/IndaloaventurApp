@@ -13,6 +13,144 @@ using Microsoft.Extensions.Localization;
 
 public sealed class AdminFederativeLicenseManagementViewTests : BunitContext
 {
+    private sealed class FailingDownload : IFederativeLicenseReportDownload
+    {
+        public Task DownloadAsync(byte[] content, CancellationToken cancellationToken = default) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public void Informe_ErrorConservaBorradorYListado()
+    {
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, false, ["Admin"]));
+        var item = new AdminFederativeLicenseRequest(Guid.NewGuid(), Guid.NewGuid(), "socio@club.es", 2026,
+            "Pendiente", DateTime.UtcNow, 1, "A", "Adulto", "Andalucía", 45m, null, 1, "Completa");
+        var service = new RecordingAdminFederativeLicenseService
+        {
+            GetFederativeLicensesHandler = (_, _) => Task.FromResult(ServiceResult<IReadOnlyList<AdminFederativeLicenseRequest>>.Success([item])),
+            GetReportHandler = (_, _) => Task.FromResult(ServiceResult<byte[]>.Failure(new ServiceError("licenses.admin_forbidden", "error")))
+        };
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>();
+        cut.WaitForAssertion(() => Assert.Contains("socio@club.es", cut.Markup));
+        cut.Find("select.select-sm").Change("Confirmada");
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Contains("settings_federative_licenses_report_forbidden", cut.Markup));
+        Assert.Contains("socio@club.es", cut.Markup);
+        Assert.False(cut.Find("button.btn.btn-sm.btn-outline").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Informe_ErrorDelNavegadorPermiteReintentar()
+    {
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, false, ["Admin"]));
+        var service = new RecordingAdminFederativeLicenseService();
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new FailingDownload());
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>();
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled")));
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Contains("settings_federative_licenses_report_error", cut.Markup));
+        Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled"));
+    }
+    [Fact]
+    public void Informe_DeshabilitaAccionesMientrasSeGenera()
+    {
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, false, ["Admin"]));
+        var pending = new TaskCompletionSource<ServiceResult<byte[]>>();
+        var service = new RecordingAdminFederativeLicenseService { GetReportHandler = (_, _) => pending.Task };
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>();
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled")));
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Find("#federative-license-report").HasAttribute("disabled"));
+            Assert.True(cut.Find("#federative-license-user-filter").HasAttribute("disabled"));
+            Assert.Contains("settings_federative_licenses_report_loading", cut.Markup);
+        });
+        pending.SetResult(ServiceResult<byte[]>.Success([1, 2, 3]));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled")));
+    }
+    [Fact]
+    public void Informe_UtilizaFiltrosAplicadosYPermiteListadoVacio()
+    {
+        var target = Guid.NewGuid();
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, true, ["FederativeLicenseManager"]));
+        var service = new RecordingAdminFederativeLicenseService();
+        var download = new RecordingLicenseReportDownload();
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(download);
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>(p => p.Add(x => x.InitialUserId, target));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled")));
+        cut.Find("#federative-license-season-filter").Input("2026");
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Equal(target, service.LastReportQuery!.UserId));
+        Assert.Null(service.LastReportQuery!.Temporada);
+        Assert.Equal(new byte[] { 1, 2, 3 }, download.Content);
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Equal(2026, service.LastQuery!.Temporada));
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Equal(2026, service.LastReportQuery!.Temporada));
+        cut.FindAll(".settings-federative-licenses__actions button")[1].Click();
+        cut.WaitForAssertion(() => Assert.Null(service.LastQuery!.UserId));
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Null(service.LastReportQuery!.UserId));
+        Assert.Null(service.LastReportQuery!.Temporada);
+    }
+
+    [Fact]
+    public void Informe_SinListadoCorrectoNoSePuedeDescargar()
+    {
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, false, ["Admin"]));
+        var service = new RecordingAdminFederativeLicenseService
+        {
+            GetFederativeLicensesHandler = (_, _) => Task.FromResult(ServiceResult<IReadOnlyList<AdminFederativeLicenseRequest>>.Failure(new ServiceError("failed", "error")))
+        };
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>();
+        cut.WaitForAssertion(() => Assert.True(cut.Find("#federative-license-report").HasAttribute("disabled")));
+        Assert.Null(service.LastReportQuery);
+    }
+
+    [Theory]
+    [InlineData("auth.session_invalid", true)]
+    [InlineData("licenses.admin_forbidden", false)]
+    public void Informe_GestionaErroresDeAutorizacion(string code, bool signsOut)
+    {
+        var session = new RecordingSessionService();
+        session.SetSession(new AuthSession("token", "Bearer", 3600, false, ["Admin"]));
+        var service = new RecordingAdminFederativeLicenseService
+        {
+            GetReportHandler = (_, _) => Task.FromResult(ServiceResult<byte[]>.Failure(new ServiceError(code, "error")))
+        };
+        Services.AddSingleton<ISessionService>(session);
+        Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<AdminFederativeLicenseManagementView>();
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#federative-license-report").HasAttribute("disabled")));
+        cut.Find("#federative-license-report").Click();
+        cut.WaitForAssertion(() => Assert.Equal(signsOut ? 1 : 0, session.SignOutCallCount));
+        if (!signsOut) Assert.Contains("settings_federative_licenses_report_forbidden", cut.Markup);
+    }
     /// <summary>
     /// Covers scenario: admin federative license management view loads with initial user filter.
     /// </summary>
@@ -51,6 +189,7 @@ public sealed class AdminFederativeLicenseManagementViewTests : BunitContext
 
         Services.AddSingleton<ISessionService>(sessionService);
         Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
         Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
 
         var cut = Render<AdminFederativeLicenseManagementView>(parameters => parameters.Add(x => x.InitialUserId, targetUserId));
@@ -109,6 +248,7 @@ public sealed class AdminFederativeLicenseManagementViewTests : BunitContext
 
         Services.AddSingleton<ISessionService>(sessionService);
         Services.AddSingleton<IAdminFederativeLicenseService>(service);
+        Services.AddSingleton<IFederativeLicenseReportDownload>(new RecordingLicenseReportDownload());
         Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
 
         var cut = Render<AdminFederativeLicenseManagementView>();
