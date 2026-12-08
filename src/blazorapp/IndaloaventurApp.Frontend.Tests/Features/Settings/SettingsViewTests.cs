@@ -14,6 +14,15 @@ using Microsoft.Extensions.Localization;
 
 public sealed class SettingsViewTests : BunitContext
 {
+    [Fact]
+    public void SettingsView_ShowsOnlyLicensesForDelegatedManager()
+    {
+        Services.AddSingleton<IStringLocalizer<SharedTexts>, TestStringLocalizer<SharedTexts>>();
+        var cut = Render<SettingsView>(parameters => parameters.Add(x => x.CanManageFederativeLicenses, true));
+        Assert.Contains("/configuracion/licencias-federativas", cut.Markup);
+        Assert.DoesNotContain("/configuracion/usuarios", cut.Markup);
+        Assert.DoesNotContain("/configuracion/inventario", cut.Markup);
+    }
     /// <summary>
     /// Covers scenario: settings view hides administration panel for non admin.
     /// </summary>

@@ -228,6 +228,103 @@ public sealed class AdminMemberProfileViewTests : BunitContext
     }
 
     [Fact]
+    public void AdminMemberProfileView_GrantsLicenseManagerAndPreservesOtherRoles()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ManagedUserItem(userId, "ana@club.es", true, true, new[] { "Member", "InventoryManager" });
+        UpdateManagedUserRequest? updateRequest = null;
+        var service = new RecordingAdminUserManagementService
+        {
+            GetUserHandler = (_, _) => Task.FromResult(ServiceResult<ManagedUserItem>.Success(user)),
+            GetMemberFileHandler = (_, _) => Task.FromResult(ServiceResult<MemberSelfProfile>.Success(CreateProfile(userId, user.Email))),
+            UpdateUserHandler = (_, request, _) =>
+            {
+                updateRequest = request;
+                user = user with { Roles = request.Roles };
+                return Task.FromResult(ServiceResult<bool>.Success(true));
+            }
+        };
+        RegisterDetailServices(service, CreateAdminSession(Guid.NewGuid()));
+        var cut = Render<AdminMemberProfileView>(parameters => parameters.Add(x => x.UserId, userId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#admin-member-license-manager")));
+        cut.Find("#admin-member-license-manager").Change(true);
+        cut.Find("#admin-member-license-manager-save").Click();
+        cut.WaitForAssertion(() => Assert.Equal(new[] { "Member", "InventoryManager", "FederativeLicenseManager" }, updateRequest!.Roles));
+    }
+
+    [Fact]
+    public void AdminMemberProfileView_RemovesLicenseRoleFromFormerMember()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ManagedUserItem(userId, "ana@club.es", false, true, new[] { "Member", "FederativeLicenseManager" });
+        UpdateManagedUserRequest? updateRequest = null;
+        var service = new RecordingAdminUserManagementService
+        {
+            GetUserHandler = (_, _) => Task.FromResult(ServiceResult<ManagedUserItem>.Success(user)),
+            GetMemberFileHandler = (_, _) => Task.FromResult(ServiceResult<MemberSelfProfile>.Success(CreateProfile(userId, user.Email))),
+            UpdateUserHandler = (_, request, _) =>
+            {
+                updateRequest = request;
+                user = user with { Roles = request.Roles };
+                return Task.FromResult(ServiceResult<bool>.Success(true));
+            }
+        };
+        RegisterDetailServices(service, CreateAdminSession(Guid.NewGuid()));
+        var cut = Render<AdminMemberProfileView>(parameters => parameters.Add(x => x.UserId, userId));
+        cut.WaitForAssertion(() => Assert.True(cut.Find("#admin-member-license-manager").HasAttribute("checked")));
+        cut.Find("#admin-member-license-manager").Change(false);
+        cut.Find("#admin-member-license-manager-save").Click();
+        cut.WaitForAssertion(() => Assert.Equal(new[] { "Member" }, updateRequest!.Roles));
+    }
+
+    [Fact]
+    public void AdminMemberProfileView_SignsOutWhenAdministratorUpdatesOwnLicenseRole()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ManagedUserItem(userId, "admin@club.es", true, true, new[] { "Admin" });
+        var service = new RecordingAdminUserManagementService
+        {
+            GetUserHandler = (_, _) => Task.FromResult(ServiceResult<ManagedUserItem>.Success(user)),
+            GetMemberFileHandler = (_, _) => Task.FromResult(ServiceResult<MemberSelfProfile>.Success(CreateProfile(userId, user.Email))),
+            UpdateUserHandler = (_, _, _) => Task.FromResult(ServiceResult<bool>.Success(true))
+        };
+        var session = CreateAdminSession(userId);
+        RegisterDetailServices(service, session);
+        var cut = Render<AdminMemberProfileView>(parameters => parameters.Add(x => x.UserId, userId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#admin-member-license-manager")));
+        cut.Find("#admin-member-license-manager").Change(true);
+        cut.Find("#admin-member-license-manager-save").Click();
+        cut.WaitForAssertion(() => Assert.Equal(1, session.SignOutCallCount));
+    }
+
+    [Theory]
+    [InlineData("auth.session_invalid", true)]
+    [InlineData("users.forbidden", false)]
+    public void AdminMemberProfileView_HandlesLicenseAuthorizationFailures(string errorCode, bool shouldSignOut)
+    {
+        var userId = Guid.NewGuid();
+        var user = new ManagedUserItem(userId, "ana@club.es", true, true, new[] { "Member" });
+        var service = new RecordingAdminUserManagementService
+        {
+            GetUserHandler = (_, _) => Task.FromResult(ServiceResult<ManagedUserItem>.Success(user)),
+            GetMemberFileHandler = (_, _) => Task.FromResult(ServiceResult<MemberSelfProfile>.Success(CreateProfile(userId, user.Email))),
+            UpdateUserHandler = (_, _, _) => Task.FromResult(ServiceResult<bool>.Failure(new ServiceError(errorCode, "No autorizado.")))
+        };
+        var session = CreateAdminSession(Guid.NewGuid());
+        RegisterDetailServices(service, session);
+        var cut = Render<AdminMemberProfileView>(parameters => parameters.Add(x => x.UserId, userId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#admin-member-license-manager")));
+        cut.Find("#admin-member-license-manager").Change(true);
+        cut.Find("#admin-member-license-manager-save").Click();
+        cut.WaitForAssertion(() => Assert.Equal(shouldSignOut ? 1 : 0, session.SignOutCallCount));
+        if (!shouldSignOut)
+        {
+            Assert.Contains("settings_users_inventory_manager_forbidden", cut.Markup);
+            Assert.False(cut.Find("#admin-member-license-manager").HasAttribute("checked"));
+        }
+    }
+
+    [Fact]
     public void AdminMemberProfileView_GrantsInventoryManagerAndPreservesOtherRoles()
     {
         var userId = Guid.NewGuid();

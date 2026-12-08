@@ -136,6 +136,9 @@ public sealed class IdentityService(
 
     public async Task<(bool Succeeded, Guid UserId, IEnumerable<string> Errors)> CreateUserAsync(string email, string password, IEnumerable<string> roles, CancellationToken cancellationToken)
     {
+        var rolesToAssign = roles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (rolesToAssign.Contains(IdentityRoles.FederativeLicenseManager, StringComparer.OrdinalIgnoreCase))
+            return (false, Guid.Empty, ["El gestor de licencias debe ser un socio existente."]);
         var user = new Usuario { UserName = email, Email = email, LockoutEnabled = true, IsMember = false };
         var result = await userManager.CreateAsync(user, password);
         if (!result.Succeeded)
@@ -143,7 +146,6 @@ public sealed class IdentityService(
             return (false, Guid.Empty, result.Errors.Select(x => x.Description));
         }
 
-        var rolesToAssign = roles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (rolesToAssign.Length > 0)
         {
             foreach (var role in rolesToAssign)
@@ -218,6 +220,12 @@ public sealed class IdentityService(
             return (false, ["Usuario no encontrado."]);
         }
 
+        var requestedRoles = roles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var existingRoles = await userManager.GetRolesAsync(user);
+        if (!user.IsMember && requestedRoles.Contains(IdentityRoles.FederativeLicenseManager, StringComparer.OrdinalIgnoreCase)
+            && !existingRoles.Contains(IdentityRoles.FederativeLicenseManager, StringComparer.OrdinalIgnoreCase))
+            return (false, ["El gestor de licencias debe ser un socio existente."]);
+        roles = requestedRoles;
         var isMemberChanged = user.IsMember != isMember;
         user.Email = email;
         user.UserName = email;
@@ -238,7 +246,6 @@ public sealed class IdentityService(
             }
         }
 
-        var existingRoles = await userManager.GetRolesAsync(user);
         var rolesToRemove = existingRoles.Except(roles, StringComparer.OrdinalIgnoreCase).ToArray();
         if (rolesToRemove.Length > 0)
         {

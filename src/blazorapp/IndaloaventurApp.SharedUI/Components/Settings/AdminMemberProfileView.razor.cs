@@ -46,6 +46,9 @@ public partial class AdminMemberProfileView
 
     protected bool IsInventoryManagerSelected { get; private set; }
 
+    protected bool IsUpdatingLicenseManager { get; private set; }
+    protected bool IsLicenseManagerSelected { get; private set; }
+
     protected string? ErrorMessageKey { get; private set; }
 
     protected string? StatusMessageKey { get; private set; }
@@ -173,6 +176,61 @@ public partial class AdminMemberProfileView
     protected string GetManagedUserStateBadgeClass()
         => ManagedUser?.IsActive == true ? "badge-success" : "badge-error";
 
+    protected void HandleLicenseManagerSelectionChanged(ChangeEventArgs args)
+    {
+        if (ManagedUser is null || IsUpdatingLicenseManager || (!ManagedUser.IsMember && !HasLicenseManagerRole(ManagedUser)))
+            return;
+        IsLicenseManagerSelected = args.Value is bool selected && selected;
+    }
+
+    protected async Task HandleSaveLicenseManagerAsync()
+    {
+        if (ManagedUser is null || IsUpdatingLicenseManager || (!ManagedUser.IsMember && IsLicenseManagerSelected))
+            return;
+        ClearMessages();
+        IsUpdatingLicenseManager = true;
+        var roles = ManagedUser.Roles.Where(role => !string.Equals(role, "FederativeLicenseManager", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (IsLicenseManagerSelected) roles.Add("FederativeLicenseManager");
+        var rolesChanged = !HaveEquivalentRoles(ManagedUser.Roles, roles);
+        var result = await AdminUserManagementService.UpdateUserAsync(ManagedUser.UserId,
+            new UpdateManagedUserRequest(ManagedUser.Email, ManagedUser.IsMember, roles));
+        IsUpdatingLicenseManager = false;
+        if (!result.IsSuccess)
+        {
+            IsLicenseManagerSelected = HasLicenseManagerRole(ManagedUser);
+            if (result.Error?.Code == "auth.session_invalid")
+            {
+                await SessionService.SignOutAsync();
+                NavigationManager.NavigateTo("/", true);
+                return;
+            }
+            ErrorMessageKey = result.Error?.Code switch
+            {
+                "users.forbidden" => "settings_users_inventory_manager_forbidden",
+                "users.validation" => "settings_users_inventory_manager_validation_error",
+                "users.not_found" => "settings_users_inventory_manager_not_found",
+                "users.conflict" => "settings_users_inventory_manager_conflict",
+                _ => "settings_users_license_manager_save_error"
+            };
+            return;
+        }
+        if (rolesChanged && SessionService.CurrentSession?.UserId == ManagedUser.UserId)
+        {
+            await SessionService.SignOutAsync();
+            NavigationManager.NavigateTo("/", true);
+            return;
+        }
+        if (!await RefreshManagedUserAsync())
+        {
+            ErrorMessageKey = "settings_admin_member_file_load_error";
+            return;
+        }
+        StatusMessageKey = "settings_users_inventory_manager_save_success";
+    }
+
+    private static bool HasLicenseManagerRole(ManagedUserItem user)
+        => user.Roles.Any(role => string.Equals(role, "FederativeLicenseManager", StringComparison.OrdinalIgnoreCase));
+
     protected string GetManagedUserStateText()
         => ManagedUser?.IsActive == true
             ? L["settings_users_active_badge"]
@@ -210,6 +268,7 @@ public partial class AdminMemberProfileView
 
         ManagedUser = userResult.Value;
         IsInventoryManagerSelected = HasInventoryManagerRole(ManagedUser);
+        IsLicenseManagerSelected = HasLicenseManagerRole(ManagedUser);
         await ApplyProfileAsync(result.Value);
     }
 
@@ -223,6 +282,7 @@ public partial class AdminMemberProfileView
 
         ManagedUser = userResult.Value;
         IsInventoryManagerSelected = HasInventoryManagerRole(ManagedUser);
+        IsLicenseManagerSelected = HasLicenseManagerRole(ManagedUser);
         return true;
     }
 

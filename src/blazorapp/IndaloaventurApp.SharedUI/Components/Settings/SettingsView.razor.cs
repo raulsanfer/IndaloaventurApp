@@ -16,6 +16,9 @@ public partial class SettingsView
     public bool CanManageInventory { get; set; }
 
     [Parameter]
+    public bool CanManageFederativeLicenses { get; set; }
+
+    [Parameter]
     public string CargoManagementHref { get; set; } = "/configuracion/cargos";
 
     [Parameter]

@@ -43,7 +43,6 @@ public static class DependencyInjection
         services.Configure<SocialAuthOptions>(configuration.GetSection(SocialAuthOptions.SectionName));
         services.Configure<PasswordRecoveryOptions>(configuration.GetSection(PasswordRecoveryOptions.SectionName));
         services.Configure<SmtpEmailSenderOptions>(configuration.GetSection(SmtpEmailSenderOptions.SectionName));
-        services.Configure<FederativeLicenseRequestNotificationOptions>(configuration.GetSection(FederativeLicenseRequestNotificationOptions.SectionName));
         services.Configure<ReservaMaterialNotificationOptions>(configuration.GetSection(ReservaMaterialNotificationOptions.SectionName));
         services.Configure<WordPressOptions>(configuration.GetSection(WordPressOptions.SectionName));
         services.Configure<SignalImageStorageOptions>(configuration.GetSection(SignalImageStorageOptions.SectionName));
@@ -78,6 +77,7 @@ public static class DependencyInjection
         services.AddSingleton<ISignalImageStorage, FileSystemSignalImageStorage>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IFederativeLicenseNotificationRecipients, FederativeLicenseNotificationRecipients>();
         services.AddScoped<IReservaMaterialNotificationService, ReservaMaterialNotificationService>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ISocialTokenValidator, GoogleSocialTokenValidator>();

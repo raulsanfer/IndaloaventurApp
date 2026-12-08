@@ -15,6 +15,8 @@ public partial class SettingsPage
 
     protected bool CanManageInventory => SessionService.CurrentSession?.CanManageInventory() == true;
 
+    protected bool CanManageFederativeLicenses => SessionService.CurrentSession?.CanAdministerFederativeLicenses() == true;
+
     protected override void OnInitialized()
     {
         if (!SessionService.IsAuthenticated)

@@ -68,8 +68,8 @@ public static class ApiAuthorizationMatrix
         new("POST", "/api/licencias-federativas/me/solicitudes", ApiAccessClassification.ClubMember, "Policy: ClubMember", "Solo socios reales con claim IsMember."),
         new("GET", "/api/licencias-federativas/me/solicitudes", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Listado autoservicio del usuario autenticado."),
         new("GET", "/api/licencias-federativas/me/solicitudes/{solicitudId:guid}", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Detalle autoservicio resuelto por identidad del token."),
-        new("GET", "/api/licencias-federativas/admin/solicitudes", ApiAccessClassification.Admin, "Policy: Admin", "Consulta administrativa global."),
-        new("PUT", "/api/licencias-federativas/admin/users/{userId:guid}/solicitudes/{solicitudId:guid}/estado", ApiAccessClassification.Admin, "Policy: Admin", "Cambio administrativo de estado."),
+        new("GET", "/api/licencias-federativas/admin/solicitudes", ApiAccessClassification.FederativeLicenseManagement, "Policy: FederativeLicenseManagement", "Consulta administrativa global."),
+        new("PUT", "/api/licencias-federativas/admin/users/{userId:guid}/solicitudes/{solicitudId:guid}/estado", ApiAccessClassification.FederativeLicenseManagement, "Policy: FederativeLicenseManagement", "Cambio administrativo de estado."),
 
         new("GET", "/api/signals", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Busqueda para cualquier autenticado."),
         new("GET", "/api/signals/{id:guid}", ApiAccessClassification.Authenticated, "Policy: Authenticated", "Detalle para cualquier autenticado."),

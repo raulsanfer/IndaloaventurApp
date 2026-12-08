@@ -59,7 +59,7 @@ public sealed record AuthSession
 
     public bool CanAdministerFederativeLicenses()
     {
-        return IsInRole("Admin");
+        return IsInRole("Admin") || (IsMember && IsInRole("FederativeLicenseManager"));
     }
 
     /// <summary>

@@ -118,7 +118,7 @@ public sealed class LicenciasFederativasController(IMediator mediator) : Control
     /// <param name="cancellationToken">Token para cancelar la consulta.</param>
     /// <returns>Coleccion de solicitudes visibles para administracion.</returns>
     [HttpGet("admin/solicitudes")]
-    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [Authorize(Policy = AuthorizationPolicies.FederativeLicenseManagement)]
     [ProducesResponseType(typeof(IReadOnlyCollection<AdminSolicitudLicenciaFederativaDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyCollection<AdminSolicitudLicenciaFederativaDto>>> GetAdminRequests(
         [FromQuery] Guid? userId,
@@ -139,7 +139,7 @@ public sealed class LicenciasFederativasController(IMediator mediator) : Control
     /// <param name="cancellationToken">Token para cancelar la operacion.</param>
     /// <returns>Solicitud actualizada con el nuevo estado.</returns>
     [HttpPut("admin/users/{userId:guid}/solicitudes/{solicitudId:guid}/estado")]
-    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [Authorize(Policy = AuthorizationPolicies.FederativeLicenseManagement)]
     [ProducesResponseType(typeof(AdminSolicitudLicenciaFederativaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

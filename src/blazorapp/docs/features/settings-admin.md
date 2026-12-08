@@ -77,3 +77,7 @@ El API desplegado debe admitir el parámetro `nombre`; una versión anterior pod
 - `IndaloaventurApp.Frontend.Tests/Features/Inventory/InventoryReservationAdminApiClientTests.cs`
 
 Ver tambien [Autenticacion y sesion](../architecture/authentication-session.md).
+# Delegación de licencias federativas
+
+La ficha administrativa permite asignar y retirar el rol de gestor de licencias, conservando el resto de roles. Solo se puede asignar a socios existentes; un administrador puede retirarlo también cuando la persona ya no es socia. Tras cambiar roles, la persona afectada debe iniciar sesión de nuevo. La gestión de solicitudes está disponible para administradores y socios con ese rol; la API aplica la autorización definitiva.
+

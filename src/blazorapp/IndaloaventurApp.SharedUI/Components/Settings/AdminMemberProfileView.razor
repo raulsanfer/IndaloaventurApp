@@ -212,6 +212,30 @@
                     </div>
                 </EditForm>
 
+                @if (ManagedUser is not null && (ManagedUser.IsMember || HasLicenseManagerRole(ManagedUser)))
+                {
+                    <section class="settings-admin-member-file__inventory-permission" aria-labelledby="admin-member-license-permission-title">
+                        <div class="settings-admin-member-file__inventory-permission-header">
+                            <div>
+                                <h3 id="admin-member-license-permission-title">@L["settings_admin_member_file_license_permission_title"]</h3>
+                                <p>@L["settings_admin_member_file_license_permission_summary"]</p>
+                            </div>
+                        </div>
+                        <label class="label cursor-pointer settings-admin-member-file__inventory-permission-control" for="admin-member-license-manager">
+                            <span class="label-text">@L["settings_users_license_manager_label"]</span>
+                            <input id="admin-member-license-manager" class="checkbox checkbox-primary" type="checkbox"
+                                   checked="@IsLicenseManagerSelected" disabled="@IsUpdatingLicenseManager"
+                                   @onchange="HandleLicenseManagerSelectionChanged" />
+                        </label>
+                        <div class="settings-admin-member-file__inventory-permission-actions">
+                            <button id="admin-member-license-manager-save" type="button" class="btn btn-outline btn-sm"
+                                    disabled="@IsUpdatingLicenseManager" @onclick="HandleSaveLicenseManagerAsync">
+                                @L["settings_users_inventory_manager_save"]
+                            </button>
+                        </div>
+                    </section>
+                }
+
                 @if (ManagedUser?.IsMember == true)
                 {
                     <section class="settings-admin-member-file__inventory-permission" aria-labelledby="admin-member-inventory-permission-title">

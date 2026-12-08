@@ -31,6 +31,7 @@ public static class IdentityBootstrapper
         await EnsureRoleExistsAsync(roleManager, IdentityRoles.Admin);
         await EnsureRoleExistsAsync(roleManager, IdentityRoles.Member);
         await EnsureRoleExistsAsync(roleManager, IdentityRoles.InventoryManager);
+        await EnsureRoleExistsAsync(roleManager, IdentityRoles.FederativeLicenseManager);
 
         if (!adminOptions.Enabled)
         {

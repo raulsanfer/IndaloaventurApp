@@ -28,5 +28,7 @@ public enum ApiAccessClassification
     /// <summary>
     /// La ruta permite a administracion o a un socio delegado para gestionar inventario.
     /// </summary>
-    InventoryManagement
+    InventoryManagement,
+    /// <summary>Administración o socio gestor de licencias.</summary>
+    FederativeLicenseManagement
 }

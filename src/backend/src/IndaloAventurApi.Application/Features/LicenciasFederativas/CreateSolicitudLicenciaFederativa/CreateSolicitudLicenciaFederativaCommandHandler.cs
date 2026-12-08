@@ -8,7 +8,6 @@ using IndaloAventurApi.Application.Common;
 using IndaloAventurApi.Domain.LicenciasFederativas;
 using MediatR;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IndaloAventurApi.Application.Features.LicenciasFederativas.CreateSolicitudLicenciaFederativa;
 
@@ -16,7 +15,7 @@ public sealed class CreateSolicitudLicenciaFederativaCommandHandler(
     ITarifaLicenciaFederativaRepository tarifaRepository,
     ISolicitudLicenciaFederativaRepository solicitudRepository,
     IEmailSender emailSender,
-    IOptions<FederativeLicenseRequestNotificationOptions> notificationOptions,
+    IFederativeLicenseNotificationRecipients recipients,
     ILogger<CreateSolicitudLicenciaFederativaCommandHandler> logger)
     : IRequestHandler<CreateSolicitudLicenciaFederativaCommand, SolicitudLicenciaFederativaDto>
 {
@@ -79,8 +78,17 @@ public sealed class CreateSolicitudLicenciaFederativaCommandHandler(
 
     private async Task TrySendNotificationAsync(string requesterEmail, CancellationToken cancellationToken)
     {
-        var recipient = notificationOptions.Value.FederativeLicenseRequestsTo?.Trim();
-        if (string.IsNullOrWhiteSpace(recipient))
+        IReadOnlyCollection<string> addresses;
+        try
+        {
+            addresses = await recipients.GetAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "No se pudieron consultar los destinatarios de licencias federativas.");
+            return;
+        }
+        if (addresses.Count == 0)
         {
             logger.LogWarning("No se ha configurado destinatario para avisos de solicitudes de licencias federativas.");
             return;
@@ -100,15 +108,18 @@ public sealed class CreateSolicitudLicenciaFederativaCommandHandler(
             Email del solicitante: {requesterEmail}
             """;
 
-        try
+        foreach (var recipient in addresses)
         {
-            await emailSender.SendAsync(
-                new EmailMessage(recipient, "Nueva solicitud de licencia federativa", htmlBody, plainTextBody),
-                cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "No se pudo enviar el correo informativo de solicitud de licencia federativa para {RequesterEmail}.", requesterEmail);
+            try
+            {
+                await emailSender.SendAsync(
+                    new EmailMessage(recipient, "Nueva solicitud de licencia federativa", htmlBody, plainTextBody),
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "No se pudo enviar el correo informativo de solicitud de licencia federativa a {Recipient}.", recipient);
+            }
         }
     }
 }

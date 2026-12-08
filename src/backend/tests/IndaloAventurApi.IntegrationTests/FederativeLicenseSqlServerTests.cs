@@ -227,7 +227,7 @@ public sealed class FederativeLicenseSqlServerTests
     {
         await using var db = database.Context();
         var handler = new CreateSolicitudLicenciaFederativaCommandHandler(new TarifaLicenciaFederativaRepository(db),
-            new SolicitudLicenciaFederativaRepository(db), new NoEmail(), Options.Create(new FederativeLicenseRequestNotificationOptions()),
+            new SolicitudLicenciaFederativaRepository(db), new NoEmail(), new NoRecipients(),
             NullLogger<CreateSolicitudLicenciaFederativaCommandHandler>.Instance);
         return await handler.Handle(new(user, "socio@club.test", true, 2026, rate, date, date), Token);
     }
@@ -235,6 +235,11 @@ public sealed class FederativeLicenseSqlServerTests
     private sealed class NoEmail : IEmailSender
     {
         public Task SendAsync(EmailMessage message, CancellationToken token) => Task.CompletedTask;
+    }
+
+    private sealed class NoRecipients : IFederativeLicenseNotificationRecipients
+    {
+        public Task<IReadOnlyCollection<string>> GetAsync(CancellationToken token) => Task.FromResult<IReadOnlyCollection<string>>([]);
     }
 
     private sealed class SqlConnections(string connectionString) : IQueryConnectionFactory

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using IndaloAventurApi.Domain.LicenciasFederativas;
+using IndaloAventurApi.Application.Abstractions.Identity;
 using IndaloAventurApi.Infrastructure.Persistence.DbContext;
 using IndaloAventurApi.Infrastructure.Security;
 using Microsoft.AspNetCore.Identity;
@@ -264,6 +265,12 @@ public sealed class LicenciasFederativasIntegrationTests(CustomWebApplicationFac
         await EnsureRolesAndAdminAsync();
         var email = $"licencia-member-{Guid.NewGuid():N}@club.test";
         await AuthenticateAsMemberAsync(email, isMember: true);
+        using (var scope = _services.CreateScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+            var user = (await manager.FindByEmailAsync(email))!;
+            await manager.AddToRoleAsync(user, IdentityRoles.FederativeLicenseManager);
+        }
         _factory.EmailSender.Clear();
 
         var createResponse = await _httpClient.PostAsJsonAsync("/api/licencias-federativas/me/solicitudes", new
@@ -282,8 +289,8 @@ public sealed class LicenciasFederativasIntegrationTests(CustomWebApplicationFac
         Assert.Equal(TipoLicencia.CompletaId, created.TipoLicenciaId);
         Assert.Equal(45m, created.PrecioClub);
 
-        var sentMessage = Assert.Single(_factory.EmailSender.Messages);
-        Assert.Equal("club@indaloaventura.com", sentMessage.To);
+        var sentMessage = Assert.Single(_factory.EmailSender.Messages, message => message.To == email);
+        Assert.Equal(email, sentMessage.To);
         Assert.Equal("Nueva solicitud de licencia federativa", sentMessage.Subject);
         Assert.Contains(email, sentMessage.HtmlBody, StringComparison.Ordinal);
         Assert.Contains(email, sentMessage.PlainTextBody, StringComparison.Ordinal);
@@ -450,6 +457,52 @@ public sealed class LicenciasFederativasIntegrationTests(CustomWebApplicationFac
     private async Task AuthenticateAsMemberAsync(bool isMember)
     {
         await AuthenticateAsMemberAsync($"member-{Guid.NewGuid():N}@club.test", isMember);
+    }
+
+    [Fact]
+    public async Task GestorSocio_PuedeGestionarLicenciasPeroNoUsuariosNiInventario()
+    {
+        await EnsureRolesAndAdminAsync();
+        var email = $"gestor-licencias-{Guid.NewGuid():N}@club.test";
+        await AuthenticateAsMemberAsync(email, true);
+        using (var scope = _services.CreateScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+            var user = (await manager.FindByEmailAsync(email))!;
+            Assert.True((await manager.AddToRoleAsync(user, IdentityRoles.FederativeLicenseManager)).Succeeded);
+        }
+        var login = await _httpClient.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = "Test1234A" });
+        var session = await login.Content.ReadFromJsonAsync<LoginPayload>();
+        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await _httpClient.GetAsync("/api/licencias-federativas/admin/solicitudes")).StatusCode);
+        var update = await _httpClient.PutAsJsonAsync($"/api/licencias-federativas/admin/users/{Guid.NewGuid():D}/solicitudes/{Guid.NewGuid():D}/estado", new { Estado = "Confirmada" });
+        Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _httpClient.GetAsync("/api/inventario-reservas/admin")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AsignacionGestor_RequiereSocioAnteriorYSinCambiosParciales()
+    {
+        await EnsureRolesAndAdminAsync();
+        var email = $"candidato-{Guid.NewGuid():N}@club.test";
+        await AuthenticateAsMemberAsync(email, false);
+        using var scope = _services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        var identity = scope.ServiceProvider.GetRequiredService<IIdentityService>();
+        var user = (await manager.FindByEmailAsync(email))!;
+        var roles = new[] { IdentityRoles.Member, IdentityRoles.FederativeLicenseManager };
+        var rejected = await identity.UpdateUserAsync(user.Id, "cambio@club.test", true, roles, CancellationToken.None);
+        Assert.False(rejected.Succeeded);
+        var unchanged = (await manager.FindByIdAsync(user.Id.ToString()))!;
+        Assert.False(unchanged.IsMember);
+        Assert.Equal(email, unchanged.Email);
+        Assert.False(await manager.IsInRoleAsync(unchanged, IdentityRoles.FederativeLicenseManager));
+        Assert.True((await identity.UpdateUserAsync(user.Id, email, true, [IdentityRoles.Member], CancellationToken.None)).Succeeded);
+        Assert.True((await identity.UpdateUserAsync(user.Id, email, true, roles, CancellationToken.None)).Succeeded);
+        Assert.True(await manager.IsInRoleAsync(unchanged, IdentityRoles.FederativeLicenseManager));
+        var created = await identity.CreateUserAsync($"nuevo-{Guid.NewGuid():N}@club.test", "Test1234A", roles, CancellationToken.None);
+        Assert.False(created.Succeeded);
     }
 
     private async Task AuthenticateAsMemberAsync(string email, bool isMember)

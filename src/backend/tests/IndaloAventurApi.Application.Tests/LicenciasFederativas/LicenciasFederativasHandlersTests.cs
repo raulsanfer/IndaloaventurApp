@@ -69,7 +69,7 @@ public sealed class LicenciasFederativasHandlersTests
         var result = await Handler(Tarifa(1), repo, email).Handle(new(Guid.NewGuid(), "socio@club.test", true, 2026, 1), Token);
         Assert.Equal(Assert.Single(repo.Stored).Id, result.Id);
         var message = Assert.Single(email.Messages);
-        Assert.Equal("club@indaloaventura.com", message.To);
+        Assert.Equal("gestor@club.test", message.To);
         Assert.Contains("socio@club.test", message.HtmlBody);
         Assert.Contains("socio@club.test", message.PlainTextBody);
     }
@@ -83,6 +83,30 @@ public sealed class LicenciasFederativasHandlersTests
             .Handle(new(Guid.NewGuid(), "socio@club.test", true, 2026, 1), Token));
         Assert.Empty(email.Messages);
         Assert.False(repo.Committed);
+    }
+
+    [Fact]
+    public async Task Alta_IntentaTodosLosDestinatariosAunqueFalleElEnvio()
+    {
+        var repo = new FakeSolicitudes();
+        var email = new FakeEmail(repo) { Fail = true };
+        var handler = new CreateSolicitudLicenciaFederativaCommandHandler(new FakeTarifas([Tarifa(1)]), repo, email,
+            new FakeRecipients(["uno@club.test", "dos@club.test"]), NullLogger<CreateSolicitudLicenciaFederativaCommandHandler>.Instance);
+        await handler.Handle(new(Guid.NewGuid(), "socio@club.test", true, 2026, 1), Token);
+        Assert.Equal(new[] { "uno@club.test", "dos@club.test" }, email.Messages.Select(x => x.To));
+        Assert.Single(repo.Stored);
+    }
+
+    [Fact]
+    public async Task Alta_SinDestinatariosConservaSolicitud()
+    {
+        var repo = new FakeSolicitudes();
+        var email = new FakeEmail(repo);
+        var handler = new CreateSolicitudLicenciaFederativaCommandHandler(new FakeTarifas([Tarifa(1)]), repo, email,
+            new FakeRecipients([]), NullLogger<CreateSolicitudLicenciaFederativaCommandHandler>.Instance);
+        await handler.Handle(new(Guid.NewGuid(), "socio@club.test", true, 2026, 1), Token);
+        Assert.Empty(email.Messages);
+        Assert.Single(repo.Stored);
     }
 
     [Fact]
@@ -117,8 +141,13 @@ public sealed class LicenciasFederativasHandlersTests
     }
 
     private static CreateSolicitudLicenciaFederativaCommandHandler Handler(TarifaLicenciaFederativa tarifa, FakeSolicitudes repo, FakeEmail email)
-        => new(new FakeTarifas([tarifa]), repo, email, Options.Create(new FederativeLicenseRequestNotificationOptions()),
+        => new(new FakeTarifas([tarifa]), repo, email, new FakeRecipients(),
             NullLogger<CreateSolicitudLicenciaFederativaCommandHandler>.Instance);
+
+    private sealed class FakeRecipients(string[]? addresses = null) : IFederativeLicenseNotificationRecipients
+    {
+        public Task<IReadOnlyCollection<string>> GetAsync(CancellationToken token) => Task.FromResult<IReadOnlyCollection<string>>(addresses ?? ["gestor@club.test"]);
+    }
 
     private sealed class FakeTarifas(TarifaLicenciaFederativa[] tarifas) : ITarifaLicenciaFederativaRepository
     {

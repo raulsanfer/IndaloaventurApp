@@ -33,6 +33,8 @@ public static class AuthorizationPolicies
     /// Politica para administradores y socios delegados para gestionar el inventario.
     /// </summary>
     public const string InventoryManagement = "InventoryManagement";
+    /// <summary>Administradores y socios gestores de licencias federativas.</summary>
+    public const string FederativeLicenseManagement = "FederativeLicenseManagement";
 
     /// <summary>
     /// Construye la configuracion de politicas que se registra en ASP.NET Core.
@@ -70,6 +72,13 @@ public static class AuthorizationPolicies
             {
                 policy.RequireAuthenticatedUser();
                 policy.RequireAssertion(context => context.User.CanManageInventory());
+            });
+            options.AddPolicy(FederativeLicenseManagement, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireAssertion(context => context.User.IsInRole(IdentityRoles.Admin) ||
+                    (context.User.IsInRole(IdentityRoles.FederativeLicenseManager) &&
+                     context.User.HasClaim(AuthClaimNames.IsMember, "true")));
             });
         };
     }

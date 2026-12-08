@@ -39,6 +39,19 @@
         </fieldset>
     }
 
+    @if (CanManageFederativeLicenses && !IsAdmin)
+    {
+        <fieldset class="fieldset card border border-base-200 bg-base-100 shadow-sm settings-page__fieldset">
+            <legend class="fieldset-legend text-base">@L["settings_admin_federative_licenses_title"]</legend>
+            <div class="card-body">
+                <a class="btn btn-ghost settings-page__admin-option" href="@FederativeLicensesManagementHref">
+                    <span class="settings-page__admin-option-label">@L["settings_admin_federative_licenses_title"]</span>
+                    <span aria-hidden="true">&gt;</span>
+                </a>
+            </div>
+        </fieldset>
+    }
+
     @if (CanManageInventory)
     {
         <fieldset class="fieldset card border border-base-200 bg-base-100 shadow-sm settings-page__fieldset" aria-label="@L["settings_inventory_management_title"]">

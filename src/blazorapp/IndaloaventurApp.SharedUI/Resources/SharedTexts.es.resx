@@ -470,6 +470,10 @@
   <data name="settings_users_active_badge" xml:space="preserve"><value>Activo</value></data>
   <data name="settings_users_inactive_badge" xml:space="preserve"><value>Desactivado</value></data>
   <data name="settings_users_roles_label" xml:space="preserve"><value>Roles</value></data>
+  <data name="settings_admin_member_file_license_permission_title" xml:space="preserve"><value>Permiso de gestión de licencias</value></data>
+  <data name="settings_admin_member_file_license_permission_summary" xml:space="preserve"><value>Permite gestionar solicitudes y recibir avisos de licencias federativas.</value></data>
+  <data name="settings_users_license_manager_label" xml:space="preserve"><value>Gestor/a de licencias federativas</value></data>
+  <data name="settings_users_license_manager_save_error" xml:space="preserve"><value>No se pudo guardar el permiso de licencias.</value></data>
   <data name="settings_users_inventory_manager_label" xml:space="preserve"><value>Gestor/a de inventario</value></data>
   <data name="settings_users_inventory_manager_save" xml:space="preserve"><value>Guardar permiso</value></data>
   <data name="settings_users_inventory_manager_save_success" xml:space="preserve"><value>El permiso se ha actualizado. La persona debe iniciar sesión de nuevo para recibir sus permisos actuales.</value></data>

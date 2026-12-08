@@ -5,6 +5,16 @@ using IndaloaventurApp.SharedUI.Models.Auth;
 public sealed class AuthSessionTests
 {
     [Theory]
+    [InlineData(false, "Admin", true)]
+    [InlineData(true, "FederativeLicenseManager", true)]
+    [InlineData(false, "FederativeLicenseManager", false)]
+    [InlineData(true, "InventoryManager", false)]
+    public void CanAdministerFederativeLicenses_AppliesRoleAndMembership(bool isMember, string role, bool expected)
+    {
+        var session = new AuthSession("access-token", "Bearer", 3600, isMember, [role]);
+        Assert.Equal(expected, session.CanAdministerFederativeLicenses());
+    }
+    [Theory]
     [InlineData(false, new[] { "Admin" }, true)]
     [InlineData(true, new[] { "InventoryManager" }, true)]
     [InlineData(false, new[] { "InventoryManager" }, false)]
